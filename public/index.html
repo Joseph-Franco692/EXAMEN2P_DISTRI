@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Examen App - Dashboard</title>
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f4f7f6; margin: 0; padding: 20px; }
+        .container { background: white; padding: 2rem; border-radius: 8px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); max-width: 800px; margin: 0 auto; }
+        .text-center { text-align: center; }
+        .hidden { display: none !important; }
+        
+        button { background-color: #0275d8; color: white; border: none; padding: 8px 15px; border-radius: 4px; cursor: pointer; font-size: 14px;}
+        button:hover { background-color: #025aa5; }
+        button.danger { background-color: #d9534f; }
+        button.danger:hover { background-color: #c9302c; }
+        button.success { background-color: #5cb85c; }
+        button.success:hover { background-color: #4cae4c; }
+
+        table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+        table, th, td { border: 1px solid #ddd; }
+        th, td { padding: 12px; text-align: left; }
+        th { background-color: #f2f2f2; }
+        
+        .header-flex { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; padding-bottom: 10px; border-bottom: 1px solid #eee; }
+        .alert { padding: 10px; border-radius: 4px; margin-bottom: 15px; display: none; }
+        .alert.success { background-color: #dff0d8; color: #3c763d; display: block; }
+        .alert.error { background-color: #f2dede; color: #a94442; display: block; }
+    </style>
+    <script src="https://accounts.google.com/gsi/client" async defer></script>
+</head>
+<body>
+
+    <div class="container" id="loginSection">
+        <h2 class="text-center">Bienvenido al Examen</h2>
+        <p class="text-center">Por favor, inicia sesión con Google para acceder al sistema.</p>
+        
+        <div style="display: flex; justify-content: center; margin-top: 20px;">
+            <div id="g_id_onload"
+                data-client_id="972842219867-4t1bv2l523jevau1uqjrforlfoj51hbg.apps.googleusercontent.com"
+                data-context="signin"
+                data-ux_mode="popup"
+                data-callback="handleCredentialResponse"
+                data-auto_prompt="false">
+            </div>
+            <div class="g_id_signin"
+                data-type="standard"
+                data-shape="rectangular"
+                data-theme="outline"
+                data-text="signin_with"
+                data-size="large"
+                data-logo_alignment="left">
+            </div>
+        </div>
+    </div>
+
+    <div class="container hidden" id="dashboardSection">
+        <div class="header-flex">
+            <div>
+                <h2>Dashboard de Productos</h2>
+                <p>Usuario: <strong id="userName"></strong></p>
+            </div>
+            <button class="danger" onclick="logout()">Cerrar Sesión</button>
+        </div>
+
+        <div id="alertBox" class="alert"></div>
+
+        <div style="margin-bottom: 15px; display: flex; gap: 10px;">
+            <button onclick="createProduct()">+ Crear Nuevo Producto</button>
+            <button class="success" onclick="loadProducts()">Actualizar Lista de Productos</button>
+        </div>
+
+        <table>
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Nombre de Producto</th>
+                    <th>Stock Disponible</th>
+                    <th>Precio Unidad</th>
+                    <th>Acción</th>
+                </tr>
+            </thead>
+            <tbody id="productsTableBody">
+                <!-- Se llena con JS -->
+            </tbody>
+        </table>
+    </div>
+
+    <script>
+        let currentToken = '';
+
+        function showAlert(msg, isError = false) {
+            const alertBox = document.getElementById('alertBox');
+            alertBox.textContent = msg;
+            alertBox.className = 'alert ' + (isError ? 'error' : 'success');
+            setTimeout(() => { alertBox.className = 'alert hidden'; }, 5000);
+        }
+
+        // --- 1. Autenticación ---
+        function handleCredentialResponse(response) {
+            fetch('/api/auth/google', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ credential: response.credential })
+            })
+            .then(res => res.json())
+            .then(data => {
+                if (data.success) {
+                    currentToken = data.token;
+                    document.getElementById('userName').textContent = data.user.name;
+                    document.getElementById('loginSection').classList.add('hidden');
+                    document.getElementById('dashboardSection').classList.remove('hidden');
+                    loadProducts(); // Cargar productos al iniciar sesión
+                } else {
+                    alert('Error en autenticación al conectar con el servidor.');
+                }
+            })
+            .catch(err => alert('Error de conexión. Asegúrate de tener el servidor corriendo en el puerto 3000.'));
+        }
+
+        // --- 2. Cargar Productos (GET) ---
+        function loadProducts() {
+            fetch('/api/products', {
+                method: 'GET',
+                headers: { 'Authorization': 'Bearer ' + currentToken }
+            })
+            .then(res => {
+                if (res.status === 401) { logout(); throw new Error("Sesión expirada"); }
+                return res.json();
+            })
+            .then(data => {
+                if (data.success) {
+                    const tbody = document.getElementById('productsTableBody');
+                    tbody.innerHTML = '';
+                    data.data.slice(0, 15).forEach(product => {
+                        const tr = document.createElement('tr');
+                        tr.innerHTML = `
+                            <td>${product.product_id}</td>
+                            <td>${product.product_name}</td>
+                            <td>${product.units_in_stock}</td>
+                            <td>$${product.unit_price}</td>
+                            <td style="display: flex; gap: 5px;">
+                                <button onclick="buyProduct(${product.product_id})" ${(product.units_in_stock <= 0 || product.discontinued === 1) ? 'disabled' : ''} class="success">
+                                    ${product.discontinued === 1 ? 'Descontinuado' : (product.units_in_stock <= 0 ? 'Agotado' : 'Comprar (1 ud)')}
+                                </button>
+                                <button onclick="promptEditProduct(${product.product_id}, '${product.product_name.replace(/'/g, "\\'")}', ${product.unit_price}, ${product.units_in_stock})" ${product.discontinued === 1 ? 'disabled' : ''}>Editar</button>
+                                <button onclick="deleteProduct(${product.product_id})" class="danger" ${product.discontinued === 1 ? 'disabled' : ''}>Eliminar</button>
+                            </td>
+                        `;
+                        tbody.appendChild(tr);
+                    });
+                }
+            })
+            .catch(err => console.error(err));
+        }
+
+        // --- CRUD: CREAR ---
+        function createProduct() {
+            const name = prompt("Nombre del producto:");
+            if (!name) return;
+            const price = prompt("Precio por unidad:");
+            if (!price || isNaN(price)) return alert("Precio inválido");
+            const stock = prompt("Stock inicial:");
+            if (!stock || isNaN(stock)) return alert("Stock inválido");
+
+            fetch('/api/products', {
+                method: 'POST',
+                headers: { 
+                    'Content-Type': 'application/json',
+                    'Authorization': 'Bearer ' + currentToken 
+                },
+                body: JSON.stringify({ product_name: name, unit_price: parseFloat(price), units_in_stock: parseInt(stock) })
+            })
+            .then(res => res.json())
+            .then(data => {
+                if (data.success) {
+                    showAlert('Producto creado con éxito.');
+                    loadProducts();
+                } else {
+                    showAlert(data.error || 'Error al crear', true);
+                }
+            });
+        }
+
+        // --- CRUD: EDITAR ---
+        function promptEditProduct(id, currentName, currentPrice, currentStock) {
+            const name = prompt("Nuevo nombre:", currentName);
+            if (name === null) return;
+            const price = prompt("Nuevo precio:", currentPrice);
+            if (price === null || isNaN(price)) return alert("Precio inválido");
+            const stock = prompt("Nuevo stock:", currentStock);
+            if (stock === null || isNaN(stock)) return alert("Stock inválido");
+
+            fetch('/api/products/' + id, {
+                method: 'PUT',
+                headers: { 
+                    'Content-Type': 'application/json',
+                    'Authorization': 'Bearer ' + currentToken 
+                },
+                body: JSON.stringify({ product_name: name, unit_price: parseFloat(price), units_in_stock: parseInt(stock) })
+            })
+            .then(res => res.json())
+            .then(data => {
+                if (data.success) {
+                    showAlert('Producto actualizado con éxito.');
+                    loadProducts();
+                } else {
+                    showAlert(data.error || 'Error al actualizar', true);
+                }
+            });
+        }
+
+        // --- CRUD: ELIMINAR (Desactivar) ---
+        function deleteProduct(id) {
+            if (!confirm("¿Seguro que deseas eliminar/desactivar este producto?")) return;
+            
+            fetch('/api/products/' + id, {
+                method: 'DELETE',
+                headers: { 'Authorization': 'Bearer ' + currentToken }
+            })
+            .then(res => res.json())
+            .then(data => {
+                if (data.success) {
+                    showAlert('Producto eliminado (desactivado) con éxito.');
+                    loadProducts();
+                } else {
+                    showAlert(data.error || 'Error al eliminar', true);
+                }
+            });
+        }
+
+        // --- 3. Simular Compra (POST) ---
+        function buyProduct(productId) {
+            fetch('/api/purchase', {
+                method: 'POST',
+                headers: { 
+                    'Content-Type': 'application/json',
+                    'Authorization': 'Bearer ' + currentToken 
+                },
+                body: JSON.stringify({ productId: productId, quantity: 1 })
+            })
+            .then(async res => {
+                const text = await res.text();
+                try {
+                    const data = JSON.parse(text);
+                    return { status: res.status, body: data };
+                } catch(e) {
+                    return { status: res.status, body: { error: text } };
+                }
+            })
+            .then(res => {
+                if (res.status === 401) { logout(); return; }
+                if (res.status === 200 && res.body.success) {
+                    showAlert('¡Compra exitosa! Stock actualizado.');
+                    loadProducts(); // Refrescar stock
+                } else {
+                    showAlert(res.body.error || res.body.message || 'Error al comprar', true);
+                }
+            })
+            .catch(err => {
+                console.error(err);
+                showAlert('Error: ' + err.message, true);
+            });
+        }
+
+        // --- 4. Cerrar Sesión (POST) ---
+        function logout() {
+            if(currentToken) {
+                fetch('/api/auth/logout', {
+                    method: 'POST',
+                    headers: { 'Authorization': 'Bearer ' + currentToken }
+                }).catch(e => console.log(e));
+            }
+            currentToken = '';
+            document.getElementById('loginSection').classList.remove('hidden');
+            document.getElementById('dashboardSection').classList.add('hidden');
+            showAlert('Sesión cerrada correctamente.');
+        }
+    </script>
+</body>
+</html>

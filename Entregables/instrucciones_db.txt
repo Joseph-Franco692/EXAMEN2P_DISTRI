@@ -1,0 +1,17 @@
+Instrucciones para la Base de Datos
+-------------------------------------
+Para la ejecución de este proyecto, se utilizó la base de datos preexistente "Northwind" adaptada para PostgreSQL.
+
+REQUISITOS:
+1. Tener PostgreSQL instalado (ej. a través de pgAdmin).
+2. Tener la base de datos restaurada con el nombre "northwind".
+3. La aplicación interactúa directamente con la tabla "products". 
+
+ESTRUCTURA MÍNIMA ESPERADA EN TABLA 'products':
+- product_id (Primary Key, autoincremental)
+- product_name (Varchar)
+- unit_price (Numeric / Real)
+- units_in_stock (Smallint / Integer)
+- discontinued (Integer: 0 para activo, 1 para discontinuado)
+
+No es necesario correr migraciones adicionales si la base de datos "Northwind" oficial ya se encuentra restaurada. El ORM/Driver "pg" se encarga de las consultas directas (SQL puro).
